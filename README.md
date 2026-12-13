@@ -81,6 +81,19 @@ docker compose up -d --build
 
 **容器只能直接管理同一容器命名空间内的进程。** 如果目标是管理宿主机上已经独立运行的 Mihomo、sing-box、Xray 等进程，请使用原生部署，而不是盲目挂载 Docker socket 或开放 host PID。
 
+## macOS 常驻部署
+
+项目提供 `deploy/macos/start_proxydeck.sh` 与 `com.proxydeck.plist`：
+
+1. 将源码放到固定目录，例如 `/Volumes/MAC-DATA/workspace/proxydeck`。
+2. 创建 Python 3.11+ 虚拟环境并安装 `backend/requirements.lock`。
+3. 创建权限为 `0600` 的 `~/.config/proxydeck/env`，至少包含 `ENV=production`、`PROXYDECK_PASSWORD` 和绑定地址。
+4. 安装 plist 到 `~/Library/LaunchAgents/`，使用 `launchctl bootstrap gui/$(id -u) ...` 常驻启动。
+
+macOS 会拒绝 `psutil.net_connections()` 读取部分进程的监听表；后端会自动回退到无 Shell、带超时的 `lsof -F` 只读解析。需要管理本机代理时仍应通过 ProxyDeck 明确接管，不会自动批量接管系统服务。
+
+`scripts/inspect_v2rayn_nodes.py` 与 `scripts/inspect_v2rayn_profile.py` 只读取 v2rayN SQLite 的节点备注、字段结构和安全枚举，不输出地址、UUID 或密钥；`scripts/build_download_proxy_config.py` 可从精确匹配的 VMess 节点备注生成本机 0600 权限的独立 xray 配置。
+
 ## 配置服务示例
 
 以 Mihomo 为例，不同平台只需调整真实路径：

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
+import sys
 from collections import defaultdict
 from typing import Any
 
@@ -48,6 +51,44 @@ def adoption_block_reason(
     return None
 
 
+def parse_lsof_listeners(output: str) -> dict[int, list[int]]:
+    """Parse `lsof -F pcPn` output without executing a shell or exposing paths."""
+    ports: dict[int, list[int]] = defaultdict(list)
+    pid: int | None = None
+    for line in output.splitlines():
+        # In lsof -F output, lowercase p is PID; uppercase P is the protocol (TCP).
+        if line.startswith("p"):
+            try:
+                pid = int(line[1:])
+            except ValueError:
+                pid = None
+        elif line.startswith("n") and pid:
+            address = line[1:]
+            port = address.rsplit(":", 1)[-1] if ":" in address else ""
+            if port.isdigit():
+                ports[pid].append(int(port))
+    return ports
+
+
+def lsof_listeners() -> dict[int, list[int]]:
+    if not shutil.which("lsof"):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "macOS 进程发现需要 psutil 权限或 lsof，可安装 lsof 后重试",
+        )
+    try:
+        result = subprocess.run(
+            ["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pcPn"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "读取 macOS 监听连接失败") from exc
+    return parse_lsof_listeners(result.stdout)
+
+
 class ProcessDiscovery:
     def __init__(self, db: Database):
         self.db = db
@@ -68,17 +109,22 @@ class ProcessDiscovery:
         try:
             connections = psutil.net_connections(kind="tcp")
         except (psutil.AccessDenied, PermissionError) as exc:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                "读取系统监听连接需要更高权限，请以适当权限运行管控后端",
-            ) from exc
-        for connection in connections:
-            if (
-                connection.pid
-                and connection.laddr
-                and connection.status == psutil.CONN_LISTEN
-            ):
-                ports[connection.pid].append(connection.laddr.port)
+            if sys.platform != "darwin":
+                raise HTTPException(
+                    status.HTTP_403_FORBIDDEN,
+                    "读取系统监听连接需要更高权限，请以适当权限运行管控后端",
+                ) from exc
+            # macOS frequently denies psutil.net_connections for other processes
+            # even when lsof can list the same user's listening sockets.
+            ports = lsof_listeners()
+        else:
+            for connection in connections:
+                if (
+                    connection.pid
+                    and connection.laddr
+                    and connection.status == psutil.CONN_LISTEN
+                ):
+                    ports[connection.pid].append(connection.laddr.port)
 
         managed = self._managed()
         normalized_query = (query or "").strip().lower()

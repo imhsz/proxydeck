@@ -7,7 +7,7 @@ import sys
 import psutil
 from fastapi.testclient import TestClient
 
-from app.discovery import classify_process
+from app.discovery import classify_process, parse_lsof_listeners
 
 from test_processes import wait_for
 from test_services_api import service_payload
@@ -80,6 +80,27 @@ def test_adoption_rejects_pid_reuse_and_backend_itself(auth_client: TestClient) 
     response = auth_client.post("/api/services/adopt", json=payload)
     assert response.status_code == 409
     assert auth_client.get("/api/services").json() == []
+
+
+def test_macos_lsof_parser_extracts_pid_and_ports_only() -> None:
+    output = "\n".join(
+        [
+            "p1234",
+            "cxray",
+            "PTCP",
+            "n127.0.0.1:10808",
+            "p5678",
+            "csing-box",
+            "PTCP",
+            "n*:10821",
+            "n[::1]:10818",
+            "p9999",
+            "cno-port",
+            "PTCP",
+            "n*",
+        ]
+    )
+    assert parse_lsof_listeners(output) == {1234: [10808], 5678: [10821, 10818]}
 
 
 def test_process_classification_is_explicit() -> None:
