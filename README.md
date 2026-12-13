@@ -2,6 +2,8 @@
 
 **面向自托管代理的进程与订阅控制中心。**
 
+GitHub：[https://github.com/imhsz/proxydeck](https://github.com/imhsz/proxydeck)
+
 集中管理多个独立启动的常驻代理、临时端口、自动拉取订阅与自愈任务。页面展示的是后端读取的真实进程、端口和主机指标，不内置演示数据，也不依赖云端服务。
 
 ## 功能
