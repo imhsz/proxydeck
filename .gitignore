@@ -1,0 +1,40 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.local
+
+# Runtime state
+backend/data/
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+
+# Node and builds
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.tmp/
+dist/
+coverage/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.workbuddy/

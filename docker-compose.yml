@@ -1,0 +1,27 @@
+services:
+  proxydeck:
+    build: .
+    image: proxydeck:1.1.0
+    restart: unless-stopped
+    environment:
+      ENV: production
+      PROXYDECK_USERNAME: ${PROXYDECK_USERNAME:-admin}
+      PROXYDECK_PASSWORD: ${PROXYDECK_PASSWORD:?Set PROXYDECK_PASSWORD in .env first}
+      PROXYDECK_ALLOWED_WRITE_ROOTS: ${PROXYDECK_ALLOWED_WRITE_ROOTS:-}
+      PROXYDECK_ALLOW_PRIVATE_SUBSCRIPTION_URLS: ${PROXYDECK_ALLOW_PRIVATE_SUBSCRIPTION_URLS:-false}
+      # Set true behind the HTTPS reverse proxy used for remote access.
+      PROXYDECK_COOKIE_SECURE: ${PROXYDECK_COOKIE_SECURE:-false}
+    ports:
+      - "127.0.0.1:${PROXYDECK_PORT:-8765}:8765"
+    volumes:
+      - proxydeck-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  proxydeck-data:

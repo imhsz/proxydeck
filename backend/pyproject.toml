@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "proxydeck"
+version = "1.1.0"
+description = "Local-first proxy process and subscription control center"
+# Root README.md documents the full application and CLI usage.
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = [
+  "fastapi>=0.115,<1.0",
+  "uvicorn>=0.34,<1.0",
+  "psutil>=6.1,<8.0",
+  "httpx>=0.28,<1.0",
+  "pydantic>=2.10,<3.0",
+]
+
+[project.scripts]
+proxydeck = "proxydeck_cli:main"
+
+[tool.setuptools]
+packages = ["app"]
+py-modules = ["proxydeck_cli"]
