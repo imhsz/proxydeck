@@ -7,7 +7,7 @@ import sys
 import psutil
 from fastapi.testclient import TestClient
 
-from app.discovery import classify_process, parse_lsof_listeners
+from app.discovery import adoption_block_reason, classify_process, parse_lsof_listeners
 
 from test_processes import wait_for
 from test_services_api import service_payload
@@ -108,3 +108,11 @@ def test_process_classification_is_explicit() -> None:
     assert classify_process(1000, "mihomo") == "proxy"
     assert classify_process(4, "System") == "system"
     assert classify_process(1000, "python.exe") == "other"
+    assert classify_process(1084, "svchost.exe", r"C:\Windows\System32\svchost.exe") == "system"
+    assert classify_process(1084, "svchost.exe") == "system"
+    assert (
+        adoption_block_reason(
+            1084, "svchost.exe", r"C:\Windows\System32\svchost.exe", ["-k", "RPCSS"], False
+        )
+        == "Windows 系统目录进程禁止接管"
+    )

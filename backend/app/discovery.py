@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 from collections import defaultdict
+from pathlib import Path
 from typing import Any
 
 import psutil
@@ -21,14 +22,33 @@ PROXY_NAME_MARKERS = {
 }
 PROTECTED_NAMES = {
     "system", "system idle process", "registry", "smss.exe", "csrss.exe",
-    "wininit.exe", "services.exe", "lsass.exe", "init", "launchd", "kernel_task",
-    "dockerd", "containerd", "sshd", "sshd.exe",
+    "wininit.exe", "services.exe", "lsass.exe", "winlogon.exe", "svchost.exe",
+    "spoolsv.exe", "dwm.exe", "fontdrvhost.exe", "ctfmon.exe", "searchindexer.exe",
+    "audiodg.exe", "wudfhost.exe", "dllhost.exe", "runtimebroker.exe",
+    "sihost.exe", "taskhostw.exe", "explorer.exe", "msmpeng.exe",
+    "securityhealthservice.exe", "systemsettings.exe", "init", "launchd",
+    "kernel_task", "dockerd", "containerd", "sshd", "sshd.exe",
 }
 
 
-def classify_process(pid: int, name: str) -> str:
+def in_windows_directory(executable: str | None) -> bool:
+    if not executable:
+        return False
+    windows_dir = Path(os.getenv("WINDIR", r"C:\Windows")).resolve()
+    try:
+        path = Path(executable).resolve()
+        return path == windows_dir or windows_dir in path.parents
+    except (OSError, ValueError):
+        return False
+
+
+def classify_process(pid: int, name: str, executable: str | None = None) -> str:
     normalized = name.lower()
-    if pid in {0, 1, 4, os.getpid()} or normalized in PROTECTED_NAMES:
+    if (
+        pid in {0, 1, 4, os.getpid()}
+        or normalized in PROTECTED_NAMES
+        or in_windows_directory(executable)
+    ):
         return "system"
     if any(marker in normalized for marker in PROXY_NAME_MARKERS):
         return "proxy"
@@ -44,7 +64,9 @@ def adoption_block_reason(
 ) -> str | None:
     if managed:
         return "进程已由 ProxyDeck 托管"
-    if classify_process(pid, name) == "system":
+    if in_windows_directory(executable):
+        return "Windows 系统目录进程禁止接管"
+    if classify_process(pid, name, executable) == "system":
         return "系统关键进程或管控后端自身禁止接管"
     if not executable or not args:
         return "无法读取可执行文件或启动参数，不能安全接管"
@@ -147,7 +169,7 @@ class ProcessDiscovery:
                         executable = command_line[0]
                 except (psutil.AccessDenied, psutil.NoSuchProcess, OSError):
                     args = []
-                kind = classify_process(pid, name)
+                kind = classify_process(pid, name, executable)
                 if kind == "system":
                     args = []
                 is_managed = pid in managed
