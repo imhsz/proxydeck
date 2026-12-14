@@ -43,6 +43,7 @@ class ServiceCreate(ApiModel):
     max_retries: int = Field(default=3, ge=0, le=100)
     restart_backoff_seconds: float = Field(default=2.0, ge=0.1, le=3600)
     subscription_id: int | None = Field(default=None, ge=1)
+    proxy_node_id: int | None = Field(default=None, ge=1)
     restart_on_subscription: bool = False
     expires_at: datetime | None = None
     env_vars: dict[str, str] = Field(default_factory=dict)
@@ -104,6 +105,7 @@ class ServiceUpdate(ApiModel):
     max_retries: int | None = Field(default=None, ge=0, le=100)
     restart_backoff_seconds: float | None = Field(default=None, ge=0.1, le=3600)
     subscription_id: int | None = Field(default=None, ge=1)
+    proxy_node_id: int | None = Field(default=None, ge=1)
     restart_on_subscription: bool | None = None
     expires_at: datetime | None = None
     env_vars: dict[str, str] | None = None
@@ -160,6 +162,9 @@ class ServicePublic(ApiModel):
     max_retries: int
     restart_backoff_seconds: float
     subscription_id: int | None
+    proxy_node_id: int | None = None
+    proxy_node_remark: str | None = None
+    proxy_subscription_id: int | None = None
     restart_on_subscription: bool
     expires_at: datetime | None
     env_keys: list[str]
@@ -250,6 +255,97 @@ class SubscriptionPublic(ApiModel):
     updated_at: datetime
 
 
+ProxySubscriptionKind = Literal["local_v2rayn", "local_clash", "url"]
+
+
+class ProxySubscriptionCreate(ApiModel):
+    name: str = Field(min_length=1, max_length=100)
+    kind: ProxySubscriptionKind
+    location: str = Field(min_length=1, max_length=4096)
+    auto_refresh: bool = True
+    refresh_interval_seconds: int = Field(default=3600, ge=60, le=2_592_000)
+
+    @field_validator("name", "location")
+    @classmethod
+    def clean(cls, value: str) -> str:
+        value = value.strip()
+        if not value or "\x00" in value:
+            raise ValueError("value cannot be empty or contain NUL")
+        return value
+
+
+class ProxySubscriptionUpdate(ApiModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    location: str | None = Field(default=None, min_length=1, max_length=4096)
+    auto_refresh: bool | None = None
+    refresh_interval_seconds: int | None = Field(default=None, ge=60, le=2_592_000)
+    enabled: bool | None = None
+
+
+class ProxySubscriptionPublic(ApiModel):
+    id: int
+    name: str
+    kind: ProxySubscriptionKind
+    masked_location: str
+    auto_refresh: bool
+    refresh_interval_seconds: int
+    enabled: bool
+    last_refresh_at: datetime | None
+    next_refresh_at: datetime | None
+    last_status: Literal["idle", "success", "error"]
+    last_error: str | None
+    node_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProxyNodePublic(ApiModel):
+    id: int
+    subscription_id: int
+    subscription_name: str
+    node_key: str
+    remark: str
+    protocol: str
+    address_masked: str
+    port: int
+    network: str
+    tls: str
+    tags: list[str]
+    multiplier: float | None
+    enabled: bool
+    service_id: int | None = None
+    service_status: str | None = None
+    service_port: int | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class NodeServiceCreate(ApiModel):
+    name: str = Field(min_length=1, max_length=100)
+    port: int = Field(ge=1, le=65535)
+    description: str = Field(default="", max_length=1000)
+    health_check: HealthCheck = "tcp"
+    auto_restart: bool = True
+    max_retries: int = Field(default=3, ge=0, le=100)
+    restart_backoff_seconds: float = Field(default=2.0, ge=0.1, le=3600)
+    start: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value or "\x00" in value:
+            raise ValueError("value cannot be empty or contain NUL")
+        return value
+
+
+class LocalSourceCandidate(ApiModel):
+    name: str
+    kind: ProxySubscriptionKind
+    location: str
+    exists: bool
+
+
 class LoginRequest(ApiModel):
     username: str = Field(min_length=1, max_length=100)
     password: str = Field(min_length=1, max_length=1024)
@@ -295,6 +391,9 @@ class OverviewStats(ApiModel):
     proxy_processes: int = 0
     unmanaged_proxy_processes: int = 0
     adoptable_proxy_processes: int = 0
+    proxy_subscriptions: int = 0
+    proxy_nodes: int = 0
+    node_services: int = 0
     discovery_error: str | None = None
 
 

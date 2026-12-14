@@ -62,6 +62,19 @@ class ServiceManager:
         data["auto_restart"] = bool(data["auto_restart"])
         data["restart_on_subscription"] = bool(data["restart_on_subscription"])
         data.pop("process_create_time", None)
+        node = self.db.one(
+            """
+            SELECT pn.id AS node_id, pn.remark AS node_remark, ps.id AS subscription_id
+            FROM services s
+            LEFT JOIN proxy_nodes pn ON pn.id=s.proxy_node_id
+            LEFT JOIN proxy_subscriptions ps ON ps.id=pn.subscription_id
+            WHERE s.id=?
+            """,
+            (data["id"],),
+        )
+        data["proxy_node_id"] = node["node_id"] if node else None
+        data["proxy_node_remark"] = node["node_remark"] if node else None
+        data["proxy_subscription_id"] = node["subscription_id"] if node else None
         runtime = self._runtimes.get(data["id"])
         process = runtime.process if runtime and self._alive(runtime) else None
         data["pid"] = process.pid if process else None
@@ -156,9 +169,9 @@ class ServiceManager:
             """
             INSERT INTO services(
                 name,description,mode,command,args_json,working_dir,port,health_check,
-                health_target,auto_restart,max_retries,restart_backoff_seconds,subscription_id,
+                health_target,auto_restart,max_retries,restart_backoff_seconds,subscription_id,proxy_node_id,
                 restart_on_subscription,expires_at,env_json,enabled_desired,status,created_at,updated_at
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,'stopped',?,?)
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,'stopped',?,?)
             """,
             (
                 payload.name,
@@ -174,6 +187,7 @@ class ServiceManager:
                 payload.max_retries,
                 payload.restart_backoff_seconds,
                 payload.subscription_id,
+                payload.proxy_node_id,
                 int(payload.restart_on_subscription),
                 payload.expires_at.isoformat() if payload.expires_at else None,
                 dumps(payload.env_vars),
@@ -214,6 +228,7 @@ class ServiceManager:
             "max_retries": "max_retries",
             "restart_backoff_seconds": "restart_backoff_seconds",
             "subscription_id": "subscription_id",
+            "proxy_node_id": "proxy_node_id",
             "restart_on_subscription": "restart_on_subscription",
             "expires_at": "expires_at",
             "env_vars": "env_json",
@@ -253,6 +268,7 @@ class ServiceManager:
                 "maxRetries": row["max_retries"],
                 "restartBackoffSeconds": row["restart_backoff_seconds"],
                 "subscriptionId": row["subscription_id"],
+                "proxyNodeId": row["proxy_node_id"],
                 "restartOnSubscription": bool(row["restart_on_subscription"]),
                 "expiresAt": row["expires_at"],
                 "envVars": loads(row["env_json"], {}),

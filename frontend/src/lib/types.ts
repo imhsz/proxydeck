@@ -70,6 +70,51 @@ export interface DiscoveredProcess {
   memoryBytes: number;
 }
 
+export interface ProxySubscription {
+  id: number;
+  name: string;
+  kind: 'local_v2rayn' | 'local_clash' | 'url';
+  maskedLocation: string;
+  autoRefresh: boolean;
+  refreshIntervalSeconds: number;
+  enabled: boolean;
+  lastRefreshAt: string | null;
+  nextRefreshAt: string | null;
+  lastStatus: 'idle' | 'success' | 'error';
+  lastError: string | null;
+  nodeCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProxyNode {
+  id: number;
+  subscriptionId: number;
+  subscriptionName: string;
+  nodeKey: string;
+  remark: string;
+  protocol: string;
+  addressMasked: string;
+  port: number;
+  network: string;
+  tls: string;
+  tags: string[];
+  multiplier: number | null;
+  enabled: boolean;
+  serviceId: number | null;
+  serviceStatus: string | null;
+  servicePort: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LocalSourceCandidate {
+  name: string;
+  kind: 'local_v2rayn' | 'local_clash' | 'url';
+  location: string;
+  exists: boolean;
+}
+
 export interface Subscription {
   id: number;
   name: string;
@@ -118,6 +163,9 @@ export interface Overview {
     proxyProcesses: number;
     unmanagedProxyProcesses: number;
     adoptableProxyProcesses: number;
+    proxySubscriptions: number;
+    proxyNodes: number;
+    nodeServices: number;
     discoveryError: string | null;
   };
   history: Array<{ timestamp: string; cpuPercent: number; memoryPercent: number; running: number }>;

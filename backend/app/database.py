@@ -27,6 +27,43 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS proxy_subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('local_v2rayn', 'local_clash', 'url')),
+    location TEXT NOT NULL,
+    auto_refresh INTEGER NOT NULL DEFAULT 1,
+    refresh_interval_seconds INTEGER NOT NULL DEFAULT 3600 CHECK(refresh_interval_seconds >= 60),
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_refresh_at TEXT,
+    next_refresh_at TEXT,
+    last_status TEXT NOT NULL DEFAULT 'idle',
+    last_error TEXT,
+    node_count INTEGER NOT NULL DEFAULT 0,
+    content_hash TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS proxy_nodes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subscription_id INTEGER NOT NULL REFERENCES proxy_subscriptions(id) ON DELETE CASCADE,
+    node_key TEXT NOT NULL,
+    remark TEXT NOT NULL,
+    protocol TEXT NOT NULL,
+    address TEXT NOT NULL DEFAULT '',
+    port INTEGER NOT NULL DEFAULT 0,
+    network TEXT NOT NULL DEFAULT 'raw',
+    tls TEXT NOT NULL DEFAULT 'none',
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    multiplier REAL,
+    raw_json TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(subscription_id, node_key)
+);
+
 CREATE TABLE IF NOT EXISTS services (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -42,6 +79,7 @@ CREATE TABLE IF NOT EXISTS services (
     max_retries INTEGER NOT NULL DEFAULT 3,
     restart_backoff_seconds REAL NOT NULL DEFAULT 2,
     subscription_id INTEGER REFERENCES subscriptions(id) ON DELETE SET NULL,
+    proxy_node_id INTEGER REFERENCES proxy_nodes(id) ON DELETE SET NULL,
     restart_on_subscription INTEGER NOT NULL DEFAULT 0,
     expires_at TEXT,
     env_json TEXT NOT NULL DEFAULT '{}',
@@ -70,6 +108,8 @@ CREATE INDEX IF NOT EXISTS idx_services_subscription ON services(subscription_id
 CREATE INDEX IF NOT EXISTS idx_services_expiration ON services(mode, expires_at);
 CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_subscriptions_next_refresh ON subscriptions(auto_refresh, next_refresh_at);
+CREATE INDEX IF NOT EXISTS idx_proxy_nodes_subscription ON proxy_nodes(subscription_id, remark);
+CREATE INDEX IF NOT EXISTS idx_proxy_subscriptions_next_refresh ON proxy_subscriptions(enabled, auto_refresh, next_refresh_at);
 """
 
 
@@ -87,6 +127,16 @@ class Database:
             self._conn.execute("PRAGMA busy_timeout=5000")
             self._conn.execute("PRAGMA synchronous=NORMAL")
             self._conn.executescript(SCHEMA)
+            service_columns = {
+                row[1] for row in self._conn.execute("PRAGMA table_info('services')")
+            }
+            if "proxy_node_id" not in service_columns:
+                self._conn.execute(
+                    "ALTER TABLE services ADD COLUMN proxy_node_id INTEGER REFERENCES proxy_nodes(id) ON DELETE SET NULL"
+                )
+            self._conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_services_proxy_node ON services(proxy_node_id)"
+            )
             self._conn.commit()
 
     @contextmanager

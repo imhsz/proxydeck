@@ -9,7 +9,7 @@ from typing import Any, Sequence
 
 import httpx
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 PASSWORD_FIELD = "pass" + "word"
 
 
@@ -125,7 +125,37 @@ def parser() -> argparse.ArgumentParser:
         if action == "logs":
             operation.add_argument("--tail", type=int, default=100)
 
-    subscriptions = commands.add_parser("subscriptions", help="列出订阅源")
+    commands.add_parser("node-sources", help="自动发现本机 v2rayN / Clash 配置源")
+    commands.add_parser("node-subs", help="列出节点订阅")
+
+    node_sub_add = commands.add_parser("node-sub-add", help="手动录入节点订阅或本地配置库")
+    node_sub_add.add_argument("--name", required=True)
+    node_sub_add.add_argument(
+        "--kind", required=True, choices=["local_v2rayn", "local_clash", "url"]
+    )
+    node_sub_add.add_argument("--location", help="订阅 URL 或本地路径")
+    node_sub_add.add_argument(
+        "--location-stdin", action="store_true", help="从标准输入读取含凭证的订阅链接"
+    )
+    node_sub_add.add_argument("--interval", type=int, default=3600)
+
+    node_refresh = commands.add_parser("node-refresh", help="刷新节点订阅")
+    node_refresh.add_argument("subscription_id", type=int)
+
+    nodes = commands.add_parser("nodes", help="列出订阅中的节点")
+    nodes.add_argument("--subscription-id", type=int)
+    nodes.add_argument("--query")
+    nodes.add_argument("--tag")
+    nodes.add_argument("--download", action="store_true", help="仅显示下载标签节点")
+
+    node_port = commands.add_parser("node-port", help="从节点创建受管代理端口")
+    node_port.add_argument("node_id", type=int)
+    node_port.add_argument("--port", type=int, required=True)
+    node_port.add_argument("--name", required=True)
+    node_port.add_argument("--health", choices=["none", "tcp", "http"], default="tcp")
+    node_port.add_argument("--no-start", action="store_true", help="只创建配置，不启动")
+
+    subscriptions = commands.add_parser("subscriptions", help="列出配置文件订阅源")
     subscriptions.add_argument("--refresh", type=int, metavar="ID", help="立即刷新指定订阅")
     events = commands.add_parser("events", help="查看审计事件")
     events.add_argument("--limit", type=int, default=30)
@@ -279,6 +309,114 @@ def run(args: argparse.Namespace, client: ApiClient) -> None:
         emit(data, args.json)
         if not args.json:
             print("\n".join(data["lines"]))
+        return
+    if args.operation == "node-sources":
+        sources = client.request("GET", "/proxy-sources/detect")
+        emit(sources, args.json)
+        if not args.json:
+            print_table(
+                [
+                    {
+                        "name": item["name"],
+                        "kind": item["kind"],
+                        "location": item["location"],
+                        "status": "可添加" if item["exists"] else "已添加",
+                    }
+                    for item in sources
+                ],
+                [("name", "名称"), ("kind", "类型"), ("location", "路径"), ("status", "状态")],
+            )
+        return
+    if args.operation == "node-subs":
+        subscriptions_list = client.request("GET", "/proxy-subscriptions")
+        emit(subscriptions_list, args.json)
+        if not args.json:
+            print_table(
+                [
+                    {
+                        "id": item["id"],
+                        "name": item["name"],
+                        "kind": item["kind"],
+                        "nodes": item["nodeCount"],
+                        "status": item["lastStatus"],
+                        "location": item["maskedLocation"],
+                    }
+                    for item in subscriptions_list
+                ],
+                [("id", "ID"), ("name", "名称"), ("kind", "类型"), ("nodes", "节点"), ("status", "状态"), ("location", "位置")],
+            )
+        return
+    if args.operation == "node-sub-add":
+        location = sys.stdin.readline().rstrip("\r\n") if args.location_stdin else args.location
+        if not location:
+            raise CliError("缺少 --location 或 --location-stdin")
+        created = client.request(
+            "POST",
+            "/proxy-subscriptions",
+            {
+                "name": args.name,
+                "kind": args.kind,
+                "location": location,
+                "autoRefresh": args.kind == "url",
+                "refreshIntervalSeconds": args.interval,
+            },
+        )
+        emit(created, args.json)
+        if not args.json:
+            print(f"节点订阅 #{created['id']}「{created['name']}」已创建")
+        return
+    if args.operation == "node-refresh":
+        refreshed = client.request("POST", f"/proxy-subscriptions/{args.subscription_id}/refresh")
+        emit(refreshed, args.json)
+        if not args.json:
+            print(f"订阅 #{refreshed['id']} 刷新完成：{refreshed['nodeCount']} 个节点，状态 {refreshed['lastStatus']}")
+        return
+    if args.operation == "nodes":
+        params = []
+        if args.subscription_id:
+            params.append(f"subscriptionId={args.subscription_id}")
+        if args.query:
+            from urllib.parse import urlencode
+            params.append(urlencode({"query": args.query}))
+        if args.tag:
+            from urllib.parse import urlencode
+            params.append(urlencode({"tag": args.tag}))
+        if args.download:
+            params.append("tag=下载")
+        suffix = "?" + "&".join(params) if params else ""
+        node_list = client.request("GET", f"/proxy-nodes{suffix}")
+        emit(node_list, args.json)
+        if not args.json:
+            print_table(
+                [
+                    {
+                        "id": item["id"],
+                        "remark": item["remark"],
+                        "protocol": item["protocol"],
+                        "address": item["addressMasked"],
+                        "port": item["port"],
+                        "service": f"#{item['serviceId']} {item['serviceStatus']}" if item["serviceId"] else "—",
+                    }
+                    for item in node_list
+                ],
+                [("id", "ID"), ("remark", "节点"), ("protocol", "协议"), ("address", "地址"), ("port", "端口"), ("service", "服务")],
+            )
+        return
+    if args.operation == "node-port":
+        created = client.request(
+            "POST",
+            f"/proxy-nodes/{args.node_id}/service",
+            {
+                "name": args.name,
+                "port": args.port,
+                "healthCheck": args.health,
+                "autoRestart": True,
+                "start": not args.no_start,
+            },
+        )
+        emit(created, args.json)
+        if not args.json:
+            print(f"服务 #{created['id']}「{created['name']}」已创建，状态 {created['status']}，端口 {created['port']}")
         return
     if args.operation == "subscriptions":
         if args.refresh:

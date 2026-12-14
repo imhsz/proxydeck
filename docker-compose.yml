@@ -1,7 +1,7 @@
 services:
   proxydeck:
     build: .
-    image: proxydeck:1.1.0
+    image: proxydeck:1.2.0
     restart: unless-stopped
     environment:
       ENV: production

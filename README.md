@@ -147,6 +147,41 @@ proxydeck --json discover --proxy --unmanaged
 
 短横线开头的启动参数使用 `--arg=-f` 形式，避免被 CLI 自身解析。含空格的参数作为同一个引号参数传入。删除服务需要显式追加 `--yes`。远程后端通过全局 `--url https://你的域名` 指定；本机请求默认绕过系统代理，确有代理需求时使用 `--trust-env`。
 
+## 节点订阅库：订阅 → 节点 → 服务
+
+v1.2 新增独立的节点订阅数据链，与管理配置文件的“配置订阅”分开：
+
+- **订阅源**：自动发现本机 v2rayN `guiNDB.db` / Clash `config.yaml`，也支持手动录入订阅 URL 或本地路径。
+- **节点库**：刷新后解析 VMess、Shadowsocks、VLESS、Trojan 与 Clash YAML / 分享链接；页面只展示脱敏地址和标签，不回显 UUID、密码或完整订阅 URL。
+- **服务**：从单个节点创建独立 HTTP 代理端口，自动生成 `0600` 权限 xray 配置并交给进程监管器托管；可启停、看日志、设置自愈。
+
+```bash
+# 自动发现本机配置源
+proxydeck node-sources
+
+# 手动录入订阅链接；含 token 的链接建议从标准输入读取
+printf '%s\n' 'https://provider.example.com/subscribe?token=...' | proxydeck node-sub-add --name 主订阅 --kind url --location-stdin
+
+# 刷新节点列表并查看节点
+proxydeck node-refresh 1
+proxydeck nodes --download
+proxydeck --json nodes --tag 下载
+
+# 从节点开端口并启动
+proxydeck node-port 12 --port 10819 --name download-z05
+```
+
+通过环境变量可指定解析与安全边界：
+
+- `PROXYDECK_V2RAYN_DB`：v2rayN 配置库路径
+- `PROXYDECK_CLASH_CONFIG`：Clash / Mihomo 配置路径
+- `PROXYDECK_XRAY_PATH`：生成节点服务时使用的 xray 可执行文件
+- `PROXYDECK_ALLOW_PRIVATE_SUBSCRIPTION_URLS`：仅在可信内网需要私网订阅链接时启用
+
+默认禁止私网订阅地址、限制订阅大小 5 MB 和最多 3 次重定向。刷新节点只改变节点缓存，不会自动启动或重启代理服务；创建端口必须逐节点显式操作。
+
+新增 API：`GET /api/proxy-sources/detect`、`GET|POST /api/proxy-subscriptions`、`PATCH|DELETE /api/proxy-subscriptions/{id}`、`POST /api/proxy-subscriptions/{id}/refresh`、`GET /api/proxy-nodes`、`POST /api/proxy-nodes/{id}/service`。
+
 ## WorkBuddy Skill
 
 项目同时提供用户级 WorkBuddy Skill，让自然语言请求走同一套真实 CLI / API：

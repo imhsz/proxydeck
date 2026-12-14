@@ -8,6 +8,7 @@ import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { ServicesPage } from './pages/ServicesPage';
 import { SubscriptionsPage } from './pages/SubscriptionsPage';
+import { ProxyNodesPage } from './pages/ProxyNodesPage';
 import { EventsPage } from './pages/EventsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -20,5 +21,5 @@ function ProtectedApp() {
 }
 
 export default function App() {
-  return <BrowserRouter><ToastProvider><AuthProvider><Routes><Route path="/login" element={<LoginPage />} /><Route element={<ProtectedApp />}><Route index element={<OverviewPage />} /><Route path="services" element={<ServicesPage />} /><Route path="subscriptions" element={<SubscriptionsPage />} /><Route path="events" element={<EventsPage />} /><Route path="settings" element={<SettingsPage />} /><Route path="*" element={<NotFoundPage />} /></Route></Routes></AuthProvider></ToastProvider></BrowserRouter>;
+  return <BrowserRouter><ToastProvider><AuthProvider><Routes><Route path="/login" element={<LoginPage />} /><Route element={<ProtectedApp />}><Route index element={<OverviewPage />} /><Route path="services" element={<ServicesPage />} /><Route path="subscriptions" element={<SubscriptionsPage />} /><Route path="node-library" element={<ProxyNodesPage />} /><Route path="events" element={<EventsPage />} /><Route path="settings" element={<SettingsPage />} /><Route path="*" element={<NotFoundPage />} /></Route></Routes></AuthProvider></ToastProvider></BrowserRouter>;
 }

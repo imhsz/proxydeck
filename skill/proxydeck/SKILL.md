@@ -1,6 +1,6 @@
 ---
 name: proxydeck
-description: 用于通过 ProxyDeck 真实 API 和 CLI 发现、查看、接管、创建、启动、停止、重启、删除本机代理进程，以及管理监听端口、运行日志、订阅和审计。用户提到 ProxyDeck、xray、v2rayN、mihomo、clash、sing-box、代理端口、常驻或临时进程、进程自愈、订阅拉取，或要求快捷创建代理服务时使用。所有状态必须来自真实系统，不用于无关的股票或量化任务。
+description: 用于通过 ProxyDeck 真实 API 和 CLI 发现、查看、接管、创建、启动、停止、重启、删除本机代理进程，以及管理监听端口、运行日志、订阅和审计。还支持订阅→节点→服务结构：自动发现 v2rayN/Clash 配置、手动录入订阅链接、刷新节点列表、按节点创建受管端口。用户提到 ProxyDeck、xray、v2rayN、mihomo、clash、sing-box、代理端口、节点订阅、节点列表、订阅链接、按节点开端口、常驻或临时进程、进程自愈，或要求快捷创建代理服务时使用。所有状态必须来自真实系统，不用于无关的股票或量化任务。
 agent_created: true
 ---
 
@@ -35,6 +35,16 @@ agent_created: true
 - 查看已托管服务：执行 `ps`。
 - 自动化解析时在全局位置添加 `--json`，例如 `python "<SKILL_DIR>/scripts/proxydeck_cli.py" --json discover --proxy`。
 - 默认用表格返回 PID、进程、真实端口、托管状态和可接管状态，并注明数量为动态快照。
+
+### 节点订阅库：订阅 → 节点 → 服务
+
+- 发现本机配置源：执行 `node-sources`，只添加用户确认的来源，不自动接管。
+- 录入订阅：执行 `node-sub-add --name <名称> --kind url --location-stdin`，从标准输入读取链接；本地配置使用 `local_v2rayn` 或 `local_clash`。
+- 刷新节点：执行 `node-refresh <订阅ID>`，只刷新节点缓存，不启动任何代理。
+- 查看节点：执行 `nodes`，使用 `--download`、`--tag`、`--subscription-id` 筛选；自动化解析添加全局 `--json`。
+- 从节点开端口：用户明确指定节点 ID、监听端口后执行 `node-port <节点ID> --port <端口> --name <名称>`；不要批量建端口。
+- 节点接口只提供脱敏地址、协议和标签。不得回显 UUID、密码或完整订阅链接。
+- 刷新节点不会启动代理；创建端口不会修改原节点配置。节点不可用时如实报告，不猜测替代节点。
 
 ### 接管现有代理
 
@@ -94,3 +104,4 @@ agent_created: true
 - `references/commands.md`：完整命令、启动方式、参数边界和故障排查。
 - `references/api_reference.md`：API、认证和订阅写入参考。
 - `references/safety.md`：接管、启停、删除和凭证安全边界。
+- `references/node_library.md`：订阅源、节点筛选、建端口和安全边界。

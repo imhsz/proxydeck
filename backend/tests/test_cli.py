@@ -70,6 +70,25 @@ def test_cli_create_then_start_uses_real_request_sequence() -> None:
     ]
 
 
+def test_node_library_cli_arguments() -> None:
+    subscription = parser().parse_args(
+        [
+            "node-sub-add", "--name", "主订阅", "--kind", "url",
+            "--location-stdin", "--interval", "7200",
+        ]
+    )
+    assert subscription.operation == "node-sub-add"
+    assert subscription.location_stdin is True
+    assert subscription.interval == 7200
+
+    port_args = parser().parse_args(
+        ["node-port", "7", "--port", "10830", "--name", "hk-node", "--no-start"]
+    )
+    assert port_args.node_id == 7
+    assert port_args.port == 10830
+    assert port_args.no_start is True
+
+
 def test_discover_forwards_filters(capsys) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/auth/login":

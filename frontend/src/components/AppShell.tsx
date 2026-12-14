@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Bell, Boxes, ChevronDown, CircleUserRound, FileClock, Gauge, Menu, RadioTower, Settings, X, Zap } from 'lucide-react';
+import { Activity, Bell, Boxes, ChevronDown, CircleUserRound, FileClock, Gauge, Menu, Network, RadioTower, Settings, X, Zap } from 'lucide-react';
 import { api } from '../lib/api';
 import type { Overview } from '../lib/types';
 import { useAuth } from './AuthContext';
@@ -10,12 +10,13 @@ import { IconButton } from './ui';
 const navigation = [
   { to: '/', label: '运行概览', icon: Gauge, end: true },
   { to: '/services', label: '进程与服务', icon: Boxes },
-  { to: '/subscriptions', label: '订阅中心', icon: RadioTower },
+  { to: '/node-library', label: '节点订阅库', icon: Network },
+  { to: '/subscriptions', label: '配置订阅', icon: RadioTower },
   { to: '/events', label: '审计日志', icon: FileClock },
 ];
 
 const pageNames: Record<string, string> = {
-  '/': '运行概览', '/services': '进程与服务', '/subscriptions': '订阅中心', '/events': '审计日志', '/settings': '系统设置',
+  '/': '运行概览', '/services': '进程与服务', '/node-library': '节点订阅库', '/subscriptions': '配置订阅', '/events': '审计日志', '/settings': '系统设置',
 };
 
 export function AppShell() {
@@ -54,7 +55,7 @@ export function AppShell() {
           <div className="topbar-right"><span className={`connection-pill ${isError ? 'is-error' : ''}`}><i />{isError ? '服务离线' : !data ? '正在连接' : '实时同步'}</span><IconButton label="通知" onClick={() => navigate('/events')}><Bell size={19} /><i className="notification-dot" /></IconButton></div>
         </header>
         <main className="page-content"><Outlet /></main>
-        <footer className="app-footer"><span>ProxyDeck v1.1.0</span><span>真实状态 · 本地掌控 · 开源可控</span></footer>
+        <footer className="app-footer"><span>ProxyDeck v1.2.0</span><span>真实状态 · 本地掌控 · 开源可控</span></footer>
       </div>
     </div>
   );

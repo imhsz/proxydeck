@@ -38,7 +38,49 @@ def parse_json_field(value: Any) -> dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {}
 
 
+def build_shadowsocks_config(profile: dict[str, Any], listen_port: int, proto_extra: dict[str, Any]) -> dict[str, Any]:
+    address = str(profile.get("Address") or "").strip()
+    port = int(profile.get("Port") or 0)
+    method = str(proto_extra.get("SsMethod") or profile.get("Security") or "").strip()
+    credential = str(profile.get("Password") or "").strip()
+    if not address or not method or not credential or not 1 <= port <= 65535:
+        raise ValueError("Shadowsocks 节点配置不完整")
+    return {
+        "log": {"loglevel": "warning"},
+        "inbounds": [
+            {
+                "tag": "download-in",
+                "listen": "127.0.0.1",
+                "port": listen_port,
+                "protocol": "http",
+                "settings": {"auth": "noauth", "udp": False},
+            }
+        ],
+        "outbounds": [
+            {
+                "tag": "download-node",
+                "protocol": "shadowsocks",
+                "settings": {
+                    "address": address,
+                    "port": port,
+                    "level": 0,
+                    "method": method,
+                    "ota": False,
+                    "password": credential,
+                },
+                "streamSettings": {"network": "raw", "security": "none"},
+            }
+        ],
+        "routing": {
+            "rules": [{"type": "field", "inboundTag": ["download-in"], "outboundTag": "download-node"}]
+        },
+    }
+
+
 def build_config(profile: dict[str, Any], listen_port: int) -> dict[str, Any]:
+    proto_extra = parse_json_field(profile.get("ProtoExtra"))
+    if profile.get("ConfigType") == 3:
+        return build_shadowsocks_config(profile, listen_port, proto_extra)
     if profile.get("ConfigType") != 1:
         raise ValueError("仅支持 v2rayN ConfigType=1 的 VMess 节点")
     if str(profile.get("Network") or "raw").lower() != "raw":

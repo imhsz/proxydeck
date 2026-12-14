@@ -12,14 +12,21 @@ from .config import Settings
 from .database import Database
 from .discovery import ProcessDiscovery
 from .overview import SystemOverview
+from .proxy_nodes import ProxyNodeManager
 from .schemas import (
     AuditEvent,
     AuthUser,
     DiscoveredProcess,
+    LocalSourceCandidate,
     LogLines,
     LoginRequest,
+    NodeServiceCreate,
     Overview,
     OverviewStats,
+    ProxyNodePublic,
+    ProxySubscriptionCreate,
+    ProxySubscriptionPublic,
+    ProxySubscriptionUpdate,
     ServiceAdopt,
     ServiceCreate,
     ServicePublic,
@@ -42,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     services = ServiceManager(db, settings, overview.sample)
     discovery = ProcessDiscovery(db)
     subscriptions = SubscriptionManager(db, settings, services)
+    proxy_nodes = ProxyNodeManager(db, services)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -58,7 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="ProxyDeck API",
-        version="1.1.0",
+        version="1.2.0",
         lifespan=lifespan,
         docs_url="/docs" if settings.env == "development" else None,
         redoc_url=None,
@@ -69,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.services = services
     app.state.discovery = discovery
     app.state.subscriptions = subscriptions
+    app.state.proxy_nodes = proxy_nodes
     app.state.overview = overview
 
     CurrentSession = Annotated[Session, Depends(auth.authenticate)]
@@ -172,6 +181,60 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.get("/api/proxy-sources/detect", response_model=list[LocalSourceCandidate])
+    def detect_proxy_sources(session: CurrentSession) -> list[LocalSourceCandidate]:
+        return proxy_nodes.detect_sources()
+
+    @app.get("/api/proxy-subscriptions", response_model=list[ProxySubscriptionPublic])
+    def list_proxy_subscriptions(session: CurrentSession) -> list[ProxySubscriptionPublic]:
+        return proxy_nodes.list_subscriptions()
+
+    @app.post(
+        "/api/proxy-subscriptions",
+        response_model=ProxySubscriptionPublic,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def create_proxy_subscription(
+        payload: ProxySubscriptionCreate, session: CurrentSession
+    ) -> ProxySubscriptionPublic:
+        return proxy_nodes.create_subscription(payload)
+
+    @app.patch("/api/proxy-subscriptions/{subscription_id}", response_model=ProxySubscriptionPublic)
+    def update_proxy_subscription(
+        subscription_id: int, payload: ProxySubscriptionUpdate, session: CurrentSession
+    ) -> ProxySubscriptionPublic:
+        return proxy_nodes.update_subscription(subscription_id, payload)
+
+    @app.delete("/api/proxy-subscriptions/{subscription_id}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_proxy_subscription(subscription_id: int, session: CurrentSession) -> None:
+        proxy_nodes.delete_subscription(subscription_id)
+
+    @app.post("/api/proxy-subscriptions/{subscription_id}/refresh", response_model=ProxySubscriptionPublic)
+    def refresh_proxy_subscription(
+        subscription_id: int, session: CurrentSession
+    ) -> ProxySubscriptionPublic:
+        return proxy_nodes.refresh_subscription(subscription_id)
+
+    @app.get("/api/proxy-nodes", response_model=list[ProxyNodePublic])
+    def list_proxy_nodes(
+        session: CurrentSession,
+        subscription_id: int | None = None,
+        query: str | None = None,
+        tag: str | None = None,
+        enabled_only: Annotated[bool, Query(alias="enabledOnly")] = False,
+    ) -> list[ProxyNodePublic]:
+        return proxy_nodes.list_nodes(subscription_id, query, tag, enabled_only)
+
+    @app.post(
+        "/api/proxy-nodes/{node_id}/service",
+        response_model=ServicePublic,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def create_service_from_node(
+        node_id: int, payload: NodeServiceCreate, session: CurrentSession
+    ) -> ServicePublic:
+        return await proxy_nodes.create_service(node_id, payload)
+
     @app.get("/api/processes", response_model=list[DiscoveredProcess])
     def list_processes(
         session: CurrentSession,
@@ -271,6 +334,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         degraded = sum(item.status == "degraded" for item in service_items)
         try:
             discovery_stats = await asyncio.to_thread(discovery.summary)
+            discovery_stats.update(proxy_nodes.stats())
         except (HTTPException, OSError, PermissionError) as exc:
             message = exc.detail if isinstance(exc, HTTPException) else "读取本机进程失败"
             discovery_stats = {"discoveryError": message}

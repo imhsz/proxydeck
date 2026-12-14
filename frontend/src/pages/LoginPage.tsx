@@ -28,7 +28,7 @@ export function LoginPage() {
       <section className="login-story">
         <div className="login-brand"><div className="brand-mark"><Zap size={23} fill="currentColor" /></div><strong>ProxyDeck</strong></div>
         <div className="story-content"><span className="story-kicker"><ShieldCheck size={16} />LOCAL-FIRST CONTROL</span><h1>让每一个进程，<br />都清晰可控。</h1><p>为常驻代理、临时端口与自动订阅而生。<br />一个安静、可靠的控制中心。</p><div className="story-features"><span><i><Check size={14} /></i>真实进程状态与资源指标</span><span><i><Check size={14} /></i>健康检查与退避自愈</span><span><i><Check size={14} /></i>订阅更新与安全审计</span></div></div>
-        <div className="story-footer">你的基础设施，始终由你掌控。<span>·</span> v1.1.0</div>
+        <div className="story-footer">你的基础设施，始终由你掌控。<span>·</span> v1.2.0</div>
         <div className="story-orb orb-one" /><div className="story-orb orb-two" />
       </section>
       <section className="login-form-side">
