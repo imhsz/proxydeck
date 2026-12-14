@@ -187,6 +187,11 @@ class ServiceAdopt(ServiceCreate):
     process_create_time: float = Field(gt=0)
 
 
+class ServiceRebind(ApiModel):
+    pid: int = Field(ge=1)
+    process_create_time: float = Field(gt=0)
+
+
 class DiscoveredProcess(ApiModel):
     pid: int
     name: str

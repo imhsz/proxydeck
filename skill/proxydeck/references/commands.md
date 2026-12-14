@@ -71,6 +71,8 @@ python "<SKILL_DIR>/scripts/proxydeck_cli.py" quick \
 python "<SKILL_DIR>/scripts/proxydeck_cli.py" start 1
 python "<SKILL_DIR>/scripts/proxydeck_cli.py" stop 1
 python "<SKILL_DIR>/scripts/proxydeck_cli.py" restart 1
+# 外部应用更换代理进程 PID 后，重绑到现有进程，避免端口冲突
+python "<SKILL_DIR>/scripts/proxydeck_cli.py" rebind 2 46752 1797256371.8064835
 python "<SKILL_DIR>/scripts/proxydeck_cli.py" subscriptions --refresh 1
 python "<SKILL_DIR>/scripts/proxydeck_cli.py" delete 1 --yes
 ```

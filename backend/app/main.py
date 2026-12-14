@@ -30,6 +30,7 @@ from .schemas import (
     ServiceAdopt,
     ServiceCreate,
     ServicePublic,
+    ServiceRebind,
     ServiceUpdate,
     SubscriptionCreate,
     SubscriptionPublic,
@@ -259,6 +260,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     async def adopt_service(payload: ServiceAdopt, session: CurrentSession) -> ServicePublic:
         return await services.adopt_service(payload)
+
+    @app.post("/api/services/{service_id}/rebind", response_model=ServicePublic)
+    async def rebind_service(
+        service_id: int, payload: ServiceRebind, session: CurrentSession
+    ) -> ServicePublic:
+        return await services.rebind_service(service_id, payload)
 
     @app.get("/api/services/{service_id}", response_model=ServicePublic)
     def get_service(service_id: int, session: CurrentSession) -> ServicePublic:

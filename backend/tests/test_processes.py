@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import socket
+import subprocess
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -50,6 +51,45 @@ def test_real_process_start_logs_and_manual_stop(auth_client: TestClient) -> Non
     wait_for(lambda: not psutil.pid_exists(pid))
     time.sleep(0.2)
     assert auth_client.get(f"/api/services/{service_id}").json()["status"] == "stopped"
+
+
+def test_rebind_service_to_replacement_process(auth_client: TestClient) -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    script = (
+        "import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); "
+        f"s.bind(('127.0.0.1',{port})); s.listen(); time.sleep(60)"
+    )
+    service = auth_client.post("/api/services", json=service_payload(port=port)).json()
+    started = auth_client.post(f"/api/services/{service['id']}/start")
+    assert started.status_code == 200, started.text
+    old_pid = started.json()["pid"]
+    stopped = auth_client.post(f"/api/services/{service['id']}/stop")
+    assert stopped.status_code == 200
+    wait_for(lambda: not psutil.pid_exists(old_pid))
+
+    replacement = subprocess.Popen([sys.executable, "-c", script])
+    try:
+        process = psutil.Process(replacement.pid)
+        wait_for(lambda: any(c.laddr and c.laddr.port == port for c in process.net_connections("tcp") if c.status == "LISTEN"))
+        response = auth_client.post(
+            f"/api/services/{service['id']}/rebind",
+            json={"pid": replacement.pid, "processCreateTime": process.create_time()},
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["status"] == "running"
+        assert body["pid"] == replacement.pid
+        assert body["listening"] is True
+        assert body["enabledDesired"] is True
+    finally:
+        if replacement.poll() is None:
+            replacement.terminate()
+            try:
+                replacement.wait(2)
+            except subprocess.TimeoutExpired:
+                replacement.kill()
 
 
 def test_port_conflict_preflight(auth_client: TestClient) -> None:

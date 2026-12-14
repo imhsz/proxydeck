@@ -104,6 +104,11 @@ def parser() -> argparse.ArgumentParser:
     create.add_argument("--env", action="append", default=[], metavar="KEY=VALUE", help="环境变量，可重复；脚本中建议谨慎使用")
     create.add_argument("--start", action="store_true", help="创建成功后立即启动")
 
+    rebind = commands.add_parser("rebind", help="将托管服务重绑到已运行的新进程")
+    rebind.add_argument("service_id", type=int)
+    rebind.add_argument("pid", type=int)
+    rebind.add_argument("create_time", type=float)
+
     adopt = commands.add_parser("adopt", help="按 PID 安全接管一个已运行的监听进程")
     adopt.add_argument("pid", type=int)
     adopt.add_argument("--name")
@@ -276,6 +281,18 @@ def run(args: argparse.Namespace, client: ApiClient) -> None:
         emit(created, args.json)
         if not args.json:
             print(f"已创建服务 #{created['id']}「{created['name']}」，状态：{created['status']}，PID：{created['pid'] or '—'}")
+        return
+    if args.operation == "rebind":
+        rebound = client.request(
+            "POST",
+            f"/services/{args.service_id}/rebind",
+            {"pid": args.pid, "processCreateTime": args.create_time},
+        )
+        emit(rebound, args.json)
+        if not args.json:
+            print(
+                f"服务 #{rebound['id']}「{rebound['name']}」已重绑到 PID {rebound['pid']}，状态 {rebound['status']}"
+            )
         return
     if args.operation == "adopt":
         processes = client.request("GET", f"/processes?query={args.pid}")

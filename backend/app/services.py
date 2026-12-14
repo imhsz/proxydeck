@@ -19,7 +19,7 @@ from fastapi import HTTPException, status
 from .config import Settings
 from .database import Database, dumps, loads
 from .discovery import adoption_block_reason
-from .schemas import ServiceAdopt, ServiceCreate, ServicePublic, ServiceUpdate, utc_now
+from .schemas import ServiceAdopt, ServiceCreate, ServicePublic, ServiceRebind, ServiceUpdate, utc_now
 
 
 @dataclass
@@ -350,6 +350,86 @@ class ServiceManager:
             self.db.event(
                 "service.adopted",
                 f"已接管现有进程 {payload.name}（PID {payload.pid}），未发送启动或停止信号",
+                "success",
+                service_id,
+            )
+            return self.get_service(service_id)
+
+    async def rebind_service(self, service_id: int, payload: ServiceRebind) -> ServicePublic:
+        """Reattach a managed service to an already running replacement process."""
+        row = self._row(service_id)
+        runtime = self._runtimes.get(service_id)
+        if runtime and self._alive(runtime):
+            if runtime.process and runtime.process.pid == payload.pid:
+                return self.get_service(service_id)
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "当前托管进程仍在运行，请先停止后再重绑",
+            )
+        async with self._operation_lock:
+            for other in self.db.all(
+                "SELECT id FROM services WHERE pid=? AND id<>?", (payload.pid, service_id)
+            ):
+                if self._verified_process(payload.pid, other["process_create_time"]):
+                    raise HTTPException(status.HTTP_409_CONFLICT, "该进程已由其他服务托管")
+            process = self._verified_process(payload.pid, payload.process_create_time)
+            if process is None:
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    "进程已退出或 PID 已复用，请刷新后重试",
+                )
+            try:
+                executable = process.exe() or None
+                command_line = process.cmdline()
+                args = command_line[1:] if command_line else []
+                name = process.name()
+            except (psutil.NoSuchProcess, psutil.AccessDenied, OSError) as exc:
+                raise HTTPException(status.HTTP_403_FORBIDDEN, "无法读取进程启动信息") from exc
+            reason = adoption_block_reason(payload.pid, name, executable, args, managed=False)
+            if reason:
+                raise HTTPException(status.HTTP_403_FORBIDDEN, reason)
+            port = row["port"]
+            if port and not self._listening(process, port):
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    f"目标进程未监听服务端口 {port}",
+                )
+            working_dir = row["working_dir"]
+            if not working_dir:
+                try:
+                    working_dir = process.cwd()
+                except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+                    pass
+            started_at = datetime.fromtimestamp(payload.process_create_time, timezone.utc)
+            now = utc_now().isoformat()
+            self.db.execute(
+                """
+                UPDATE services SET command=?,args_json=?,working_dir=?,status='running',
+                    enabled_desired=1,pid=?,process_create_time=?,started_at=?,last_error=NULL,
+                    updated_at=?
+                WHERE id=?
+                """,
+                (
+                    executable,
+                    dumps(args),
+                    working_dir,
+                    payload.pid,
+                    payload.process_create_time,
+                    started_at.isoformat(),
+                    now,
+                    service_id,
+                ),
+            )
+            self._runtimes[service_id] = ServiceRuntime(
+                process=process,
+                popen=None,
+                create_time=payload.process_create_time,
+                started_monotonic=time.monotonic(),
+                stable_since=time.monotonic(),
+            )
+            self.db.event(
+                "service.rebound",
+                f"服务 {row['name']} 已重绑到现有进程 PID {payload.pid}，未发送启动或停止信号",
                 "success",
                 service_id,
             )

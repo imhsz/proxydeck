@@ -137,6 +137,8 @@ proxydeck quick --name mihomo-main \
 # 日常管理
 proxydeck ps
 proxydeck restart 1
+# v2rayN 等应用更换代理进程 PID 后，可重绑到现有进程而不启动新实例
+proxydeck rebind 2 46752 1797256371.8064835
 proxydeck logs 1 --tail 200
 proxydeck subscriptions --refresh 1
 
