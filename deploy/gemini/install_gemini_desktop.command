@@ -2,15 +2,15 @@
 set -euo pipefail
 
 CONFIG_DIR="$HOME/.config/gemini"
-SRC="$CONFIG_DIR/com.gemini.tun.plist"
 APP="$HOME/Applications/Gemini.app"
+SRC="$CONFIG_DIR/com.tun.sharded.plist"
 
 if [[ ! -r "$SRC" ]]; then
-  echo "缺少 TUN 配置：$SRC" >&2
+  echo "缺少 66 原版 TUN 守护配置：$SRC" >&2
   exit 1
 fi
 
-cp "$SRC" /tmp/com.gemini.tun.plist
+cp "$SRC" /tmp/com.tun.sharded.plist
 cp "$CONFIG_DIR/install_gemini_tun_daemon.sh" /tmp/install_gemini_tun_daemon.sh
 chmod 700 /tmp/install_gemini_tun_daemon.sh
 
