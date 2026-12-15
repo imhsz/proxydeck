@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.gemini.tun</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/hsz/Library/Application Support/v2rayN/bin/sing_box/sing-box</string>
+    <string>run</string>
+    <string>-c</string>
+    <string>/Users/hsz/.config/gemini/tun-config.json</string>
+    <string>--disable-color</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>/Users/hsz/.config/gemini/tun.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/hsz/.config/gemini/tun.err.log</string>
+</dict>
+</plist>
