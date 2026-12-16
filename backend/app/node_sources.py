@@ -406,8 +406,7 @@ def build_xray_config(node: dict[str, Any], listen_port: int) -> dict[str, Any]:
         ],
         "routing": {
             "rules": [
-                {"type": "field", "inboundTag": ["proxy-in"], "outboundTag": "proxy"},
-                {"type": "field", "ip": ["geoip:private"], "outboundTag": "direct"},
+                {"type": "field", "inboundTag": ["proxy-in"], "outboundTag": "proxy"}
             ]
         },
     }

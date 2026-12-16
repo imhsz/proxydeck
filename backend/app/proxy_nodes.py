@@ -278,6 +278,11 @@ class ProxyNodeManager:
         executable = find_xray_executable()
         if not executable:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "未找到 xray 可执行文件，可通过 PROXYDECK_XRAY_PATH 指定")
+        executable_path = Path(executable).resolve()
+        asset_dir = executable_path.parent
+        if not (asset_dir / "geoip.dat").is_file() and (asset_dir.parent / "geoip.dat").is_file():
+            asset_dir = asset_dir.parent
+        env_vars = {"XRAY_LOCATION_ASSET": str(asset_dir)} if (asset_dir / "geoip.dat").is_file() else {}
         config = build_xray_config(node, payload.port)
         generated = Path(self.db.path).parent / "generated"
         generated.mkdir(parents=True, exist_ok=True)
@@ -301,11 +306,12 @@ class ProxyNodeManager:
                 "maxRetries": payload.max_retries,
                 "restartBackoffSeconds": payload.restart_backoff_seconds,
                 "proxyNodeId": node_id,
+                "envVars": env_vars,
             }
         )
         service = self.services.create_service(service_payload)
         if payload.start:
-            service = await self.services.start_service(service["id"])
+            service = await self.services.start_service(service.id)
         return service
 
     def stats(self) -> dict[str, int]:

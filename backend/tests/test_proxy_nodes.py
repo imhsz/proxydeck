@@ -5,10 +5,12 @@ import os
 import sqlite3
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 from fastapi.testclient import TestClient
 
 from app.node_sources import parse_share_links
+from app.schemas import ServicePublic
 
 
 def make_v2rayn_db(path: Path, secret: str) -> None:
@@ -91,6 +93,15 @@ def test_v2rayn_subscription_to_node_to_service(auth_client: TestClient, tmp_pat
     assert config["inbounds"][0]["port"] == 10822
     assert config["outbounds"][0]["protocol"] == "vmess"
     assert secret not in auth_client.get("/api/events").text
+
+    start_mock = AsyncMock(return_value=ServicePublic.model_validate(data))
+    monkeypatch.setattr(auth_client.app.state.proxy_nodes.services, "start_service", start_mock)
+    started = auth_client.post(
+        f"/api/proxy-nodes/{node['id']}/service",
+        json={"name": "z05-start-test", "port": 10823, "start": True},
+    )
+    assert started.status_code == 201, started.text
+    assert start_mock.await_count == 1
 
 
 def test_clash_yaml_subscription_and_share_links(auth_client: TestClient, tmp_path: Path) -> None:
